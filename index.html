@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>軟物質果凍 Soft Body — 彈簧—質點果凍模擬</title>
+<meta name="description" content="彈簧—質點（spring-mass）軟物質果凍模擬：環狀粒子、徑向與周邊彈簧、壓力體積保持、擠壓變形與回彈。拖曳丟擲果凍，看它 squash-and-stretch。">
+<style>
+:root{--bg:#0b0e17;--panel:#141a2b;--panel2:#1b2338;--text:#e8ecf6;--muted:#9aa7c2;--accent:#34d399;--accent2:#fbbf24;--border:#26314d;--radius:14px}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;line-height:1.55}
+.wrap{max-width:1060px;margin:0 auto;padding:16px 14px 28px}
+header h1{font-size:clamp(1.45rem,4.5vw,2.1rem);margin:.2em 0 .1em}
+header h1 .grad{background:linear-gradient(90deg,#34d399,#38bdf8,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);margin:.1em 0 14px;font-size:.95rem}
+.layout{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:860px){.layout{grid-template-columns:minmax(0,1fr) 290px}}
+.stage{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:10px}
+canvas#view{display:block;width:100%;aspect-ratio:10/7;max-height:72vh;margin:0 auto;background:linear-gradient(180deg,#0d1622,#070a12);border-radius:10px;touch-action:none;cursor:grab}
+.hint{color:var(--muted);font-size:.85rem;text-align:center;margin:8px 2px 2px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.panel h2{font-size:1rem;margin:.1em 0 .7em;color:var(--accent)}
+.ctrl{margin:0 0 13px}
+.ctrl label{display:flex;justify-content:space-between;font-size:.88rem;color:var(--muted);margin-bottom:4px}
+.ctrl label b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:9px 14px;font-size:.88rem;cursor:pointer;min-height:40px}
+button:hover{border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--accent);color:#04150d;border-color:var(--accent);font-weight:700}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.stat{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.stat .k{font-size:.72rem;color:var(--muted)}
+.stat .v{font-size:1.02rem;font-weight:700;font-variant-numeric:tabular-nums}
+.about{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-top:14px;font-size:.92rem;color:#cdd6ea}
+.about h2{font-size:1rem;color:var(--accent);margin:.1em 0 .5em}
+.about code{background:var(--panel2);padding:1px 6px;border-radius:6px;font-size:.85em}
+footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:20px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>🍮 <span class="grad">軟物質果凍</span> Soft Body</h1>
+<p class="sub">彈簧—質點（spring-mass）果凍 — 抓住它拉長、丟出去，看它撞牆擠壓（squash）、回彈拉伸（stretch），再慢慢恢復原形。</p>
+</header>
+
+<div class="layout">
+<section class="stage">
+<canvas id="view" width="800" height="560" aria-label="軟物質果凍模擬畫布"></canvas>
+<p class="hint">👆 按住果凍拖曳、放開丟擲；點空白處也可把最近的果凍吸過去</p>
+</section>
+
+<aside class="panel" aria-label="控制面板">
+<h2>🍮 形狀</h2>
+<div class="btnrow" role="group" aria-label="形狀選擇">
+<button id="sh-circle" aria-pressed="true">⭕ 圓形</button>
+<button id="sh-box" aria-pressed="false">⬜ 方形</button>
+<button id="sh-star" aria-pressed="false">⭐ 星形</button>
+</div>
+<h2 style="margin-top:16px">🎛️ 參數</h2>
+<div class="ctrl"><label>重力 Gravity <b id="v-grav"></b></label>
+<input type="range" id="s-grav" min="0" max="200" value="90"></div>
+<div class="ctrl"><label>硬度 Stiffness <b id="v-stiff"></b></label>
+<input type="range" id="s-stiff" min="5" max="200" value="70"></div>
+<div class="ctrl"><label>阻尼 Damping <b id="v-damp"></b></label>
+<input type="range" id="s-damp" min="0" max="100" value="35"></div>
+<div class="ctrl"><label>內壓 Pressure <b id="v-press"></b></label>
+<input type="range" id="s-press" min="0" max="200" value="80"></div>
+<div class="btnrow">
+<button id="b-add">➕ 加一顆</button>
+<button id="b-shake">🫨 搖一搖</button>
+<button id="b-reset">↺ 重置</button>
+</div>
+<div class="stats">
+<div class="stat"><div class="k">果凍 Jellies</div><div class="v" id="st-j">—</div></div>
+<div class="stat"><div class="k">粒子 Particles</div><div class="v" id="st-p">—</div></div>
+<div class="stat"><div class="k">面積比 Area / Rest</div><div class="v" id="st-area">—</div></div>
+<div class="stat"><div class="k">總動能 Kinetic</div><div class="v" id="st-ke">—</div></div>
+</div>
+</aside>
+</div>
+
+<section class="about">
+<h2>🧮 演算法說明</h2>
+<p>每顆果凍由一圈 <code>18</code> 個周邊質點加 <code>1</code> 個中心質點組成，質點間以<b>彈簧</b>相連：
+周邊彈簧維持輪廓、徑向彈簧連到中心維持形狀、隔一跳彈簧（skip-one）增加抗剪切能力。
+彈簧力遵循虎克定律 <code>F = k·(L − L₀)</code> 並加上沿彈簧方向的阻尼，以半隱式歐拉（semi-implicit Euler）積分。</p>
+<p>光靠彈簧果凍容易塌陷，因此再加入<b>壓力模型</b>：以鞋帶公式（shoelace）計算目前面積，
+當面積小於靜止面積時，沿各邊外法線施加與面積差成正比的推力，模擬內部氣壓的<b>體積保持</b>效果。
+撞牆時質點位置被夾回界內、法向速度反向並乘上回復係數，地面另有摩擦。輪廓以通過中點的二次貝茲曲線平滑繪製，呈現 squash-and-stretch 的果凍感。</p>
+</section>
+
+<footer>
+<p>免責聲明：本網站為非營利教育／資訊用途的互動模擬，採簡化彈簧—質點模型，結果僅供學習與娛樂參考，不代表真實軟物質力學的精確預測，亦不構成任何專業工程建議。</p>
+<p>Soft Body Jelly · Spring-Mass + Pressure Model · 純前端運算，不上傳任何資料</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+(function(){
+/* ---------- Soft body: spring-mass ring + center + pressure ---------- */
+var WORLD_W = 800, WORLD_H = 560;
+var RING = 18;              /* perimeter particles per jelly */
+var MAX_JELLIES = 4;
+var COLORS = [
+  { hue: 160, name: "薄荷綠" }, { hue: 330, name: "草莓粉" },
+  { hue: 45,  name: "芒果黃" }, { hue: 265, name: "葡萄紫" }
+];
+
+var params = {
+  gravity: 810,        /* px/s^2 */
+  stiffness: 140,      /* spring constant k (accel per px stretch) */
+  damping: 2.2,        /* spring-axis damping coefficient */
+  pressure: 2600,      /* pressure strength */
+  restitution: 0.45,   /* wall bounce */
+  friction: 0.82       /* tangential velocity kept on floor contact */
+};
+var jellies = [];
+var shape = "circle";
+
+/* Hooke's law with axial damping. Returns force magnitude along axis. */
+function springForce(len, rest, relVel, k, c){
+  return k * (len - rest) + c * relVel;
+}
+
+function ringPositions(shapeName, cx, cy, radius){
+  var pts = [], i, ang;
+  if (shapeName === "box"){
+    /* distribute RING points evenly around a square perimeter */
+    var half = radius * 0.92, per = 8 * half;
+    for (i = 0; i < RING; i++){
+      var d = per * i / RING, side = Math.floor(d / (2 * half)), t = (d % (2 * half)) - half;
+      if (side === 0) pts.push({ x: cx + t, y: cy - half });
+      else if (side === 1) pts.push({ x: cx + half, y: cy + t });
+      else if (side === 2) pts.push({ x: cx - t, y: cy + half });
+      else pts.push({ x: cx - half, y: cy - t });
+    }
+  } else if (shapeName === "star"){
+    for (i = 0; i < RING; i++){
+      ang = -Math.PI / 2 + i / RING * Math.PI * 2;
+      var r = (i % 2 === 0) ? radius * 1.12 : radius * 0.55;
+      pts.push({ x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
+    }
+  } else {
+    for (i = 0; i < RING; i++){
+      ang = i / RING * Math.PI * 2;
+      pts.push({ x: cx + Math.cos(ang) * radius, y: cy + Math.sin(ang) * radius });
+    }
+  }
+  return pts;
+}
+
+/* Signed polygon area (shoelace) of ring particles */
+function polygonArea(pts){
+  var a = 0;
+  for (var i = 0; i < pts.length; i++){
+    var p = pts[i], q = pts[(i + 1) % pts.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+function createJelly(shapeName, cx, cy, radius){
+  radius = radius || 78;
+  var ring = ringPositions(shapeName, cx, cy, radius);
+  var particles = ring.map(function(p){
+    return { x: p.x, y: p.y, vx: 0, vy: 0, fx: 0, fy: 0 };
+  });
+  var center = particles.length;
+  particles.push({ x: cx, y: cy, vx: 0, vy: 0, fx: 0, fy: 0 });
+  var springs = [];
+  function link(a, b, kScale){
+    var pa = particles[a], pb = particles[b];
+    var dx = pb.x - pa.x, dy = pb.y - pa.y;
+    springs.push({ a: a, b: b, rest: Math.sqrt(dx * dx + dy * dy), kScale: kScale });
+  }
+  var i;
+  for (i = 0; i < RING; i++){
+    link(i, (i + 1) % RING, 1.0);        /* perimeter */
+    link(i, (i + 2) % RING, 0.55);       /* skip-one: shear resistance */
+    link(i, center, 0.85);               /* radial spokes */
+  }
+  var jelly = {
+    shape: shapeName, particles: particles, springs: springs,
+    center: center, radius: radius,
+    restArea: Math.abs(polygonArea(ring)),
+    hue: COLORS[jellies.length % COLORS.length].hue,
+    grab: -1
+  };
+  jellies.push(jelly);
+  return jelly;
+}
+
+function centroid(jelly){
+  var sx = 0, sy = 0;
+  for (var i = 0; i < RING; i++){ sx += jelly.particles[i].x; sy += jelly.particles[i].y; }
+  return { x: sx / RING, y: sy / RING };
+}
+function jellyArea(jelly){
+  return Math.abs(polygonArea(jelly.particles.slice(0, RING)));
+}
+function jellyWidth(jelly){
+  var min = Infinity, max = -Infinity;
+  for (var i = 0; i < RING; i++){
+    min = Math.min(min, jelly.particles[i].x);
+    max = Math.max(max, jelly.particles[i].x);
+  }
+  return max - min;
+}
+function jellyHeight(jelly){
+  var min = Infinity, max = -Infinity;
+  for (var i = 0; i < RING; i++){
+    min = Math.min(min, jelly.particles[i].y);
+    max = Math.max(max, jelly.particles[i].y);
+  }
+  return max - min;
+}
+function kineticEnergy(){
+  var ke = 0;
+  jellies.forEach(function(j){
+    j.particles.forEach(function(p){ ke += 0.5 * (p.vx * p.vx + p.vy * p.vy); });
+  });
+  return ke;
+}
+
+/* Drag state: spring the grabbed particle (or center) to the pointer */
+var drag = { active: false, jelly: null, particle: -1, x: 0, y: 0, vx: 0, vy: 0, lastX: 0, lastY: 0, lastT: 0 };
+function grabAt(x, y){
+  var best = null, bestD = 130 * 130;
+  jellies.forEach(function(j){
+    var c = centroid(j);
+    var dx = c.x - x, dy = c.y - y, d = dx * dx + dy * dy;
+    if (d < bestD){ bestD = d; best = j; }
+  });
+  if (!best) return null;
+  /* grab nearest ring particle if close, else the center */
+  var bi = best.center, bd = Infinity;
+  for (var i = 0; i < RING; i++){
+    var p = best.particles[i];
+    var dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+    if (dd < bd){ bd = dd; bi = i; }
+  }
+  if (bd > 70 * 70) bi = best.center;
+  drag.active = true; drag.jelly = best; drag.particle = bi;
+  drag.x = drag.lastX = x; drag.y = drag.lastY = y;
+  drag.vx = 0; drag.vy = 0; drag.lastT = 0;
+  best.grab = bi;
+  return best;
+}
+function dragTo(x, y, nowMs){
+  if (!drag.active) return;
+  if (drag.lastT && nowMs){
+    var dt = Math.max(1, nowMs - drag.lastT) / 1000;
+    drag.vx = 0.7 * drag.vx + 0.3 * (x - drag.lastX) / dt;
+    drag.vy = 0.7 * drag.vy + 0.3 * (y - drag.lastY) / dt;
+  }
+  drag.lastX = x; drag.lastY = y; drag.x = x; drag.y = y;
+  if (nowMs) drag.lastT = nowMs;
+}
+function releaseDrag(){
+  if (!drag.active) return null;
+  var j = drag.jelly;
+  /* throw: impart pointer velocity to whole jelly */
+  var tvx = Math.max(-1400, Math.min(1400, drag.vx));
+  var tvy = Math.max(-1400, Math.min(1400, drag.vy));
+  j.particles.forEach(function(p){ p.vx = tvx; p.vy = tvy; });
+  j.grab = -1;
+  drag.active = false; drag.jelly = null; drag.particle = -1;
+  return { vx: tvx, vy: tvy };
+}
+
+function stepJelly(j, dt){
+  var ps = j.particles, i, p;
+  for (i = 0; i < ps.length; i++){
+    p = ps[i]; p.fx = 0; p.fy = params.gravity;
+  }
+  /* springs */
+  for (i = 0; i < j.springs.length; i++){
+    var s = j.springs[i], pa = ps[s.a], pb = ps[s.b];
+    var dx = pb.x - pa.x, dy = pb.y - pa.y;
+    var len = Math.sqrt(dx * dx + dy * dy) || 1e-9;
+    var nx = dx / len, ny = dy / len;
+    var relVel = (pb.vx - pa.vx) * nx + (pb.vy - pa.vy) * ny;
+    var f = springForce(len, s.rest, relVel,
+                        params.stiffness * s.kScale, params.damping * s.kScale);
+    pa.fx += f * nx; pa.fy += f * ny;
+    pb.fx -= f * nx; pb.fy -= f * ny;
+  }
+  /* pressure: push ring outward when area < rest area (volume preservation) */
+  var area = polygonArea(ps.slice(0, RING));
+  var sign = area >= 0 ? 1 : -1;
+  var pressureForce = params.pressure * (j.restArea - Math.abs(area)) / j.restArea;
+  if (pressureForce !== 0){
+    for (i = 0; i < RING; i++){
+      var a = ps[i], b = ps[(i + 1) % RING];
+      var ex = b.x - a.x, ey = b.y - a.y;
+      var elen = Math.sqrt(ex * ex + ey * ey) || 1e-9;
+      /* outward normal for CCW/CW winding */
+      var onx = sign * ey / elen, ony = -sign * ex / elen;
+      var fEdge = pressureForce * elen / RING;
+      a.fx += onx * fEdge; a.fy += ony * fEdge;
+      b.fx += onx * fEdge; b.fy += ony * fEdge;
+    }
+  }
+  /* grab spring */
+  if (drag.active && drag.jelly === j && drag.particle >= 0){
+    p = ps[drag.particle];
+    p.fx += (drag.x - p.x) * 460 - p.vx * 20;
+    p.fy += (drag.y - p.y) * 460 - p.vy * 20;
+  }
+  /* semi-implicit Euler integration + wall collision */
+  var margin = 6;
+  for (i = 0; i < ps.length; i++){
+    p = ps[i];
+    p.vx += p.fx * dt; p.vy += p.fy * dt;
+    var dampF = Math.pow(0.5, dt); /* mild global air damping */
+    p.vx *= dampF; p.vy *= dampF;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.x < margin){ p.x = margin; if (p.vx < 0) p.vx = -p.vx * params.restitution; }
+    if (p.x > WORLD_W - margin){ p.x = WORLD_W - margin; if (p.vx > 0) p.vx = -p.vx * params.restitution; }
+    if (p.y < margin){ p.y = margin; if (p.vy < 0) p.vy = -p.vy * params.restitution; }
+    if (p.y > WORLD_H - margin){
+      p.y = WORLD_H - margin;
+      if (p.vy > 0) p.vy = -p.vy * params.restitution;
+      p.vx *= params.friction;
+    }
+  }
+}
+
+/* Soft repulsion between particles of different jellies */
+function collideJellies(){
+  var minDist = 26;
+  for (var a = 0; a < jellies.length; a++)
+    for (var b = a + 1; b < jellies.length; b++){
+      var ja = jellies[a], jb = jellies[b];
+      for (var i = 0; i < RING; i++) for (var k = 0; k < RING; k++){
+        var pa = ja.particles[i], pb = jb.particles[k];
+        var dx = pb.x - pa.x, dy = pb.y - pa.y;
+        var d2 = dx * dx + dy * dy;
+        if (d2 > 0.01 && d2 < minDist * minDist){
+          var d = Math.sqrt(d2), push = (minDist - d) / d * 0.5;
+          pa.x -= dx * push; pa.y -= dy * push;
+          pb.x += dx * push; pb.y += dy * push;
+        }
+      }
+    }
+}
+
+function step(dt){
+  dt = (typeof dt === "number" && dt > 0) ? Math.min(dt, 1 / 30) : 1 / 60;
+  var sub = 3, sdt = dt / sub;
+  for (var s = 0; s < sub; s++){
+    jellies.forEach(function(j){ stepJelly(j, sdt); });
+    if (jellies.length > 1){
+      collideJellies();
+      /* inter-jelly pushes must not shove particles through walls */
+      jellies.forEach(function(j){
+        j.particles.forEach(function(p){
+          if (p.x < 6) p.x = 6;
+          if (p.x > WORLD_W - 6) p.x = WORLD_W - 6;
+          if (p.y < 6) p.y = 6;
+          if (p.y > WORLD_H - 6) p.y = WORLD_H - 6;
+        });
+      });
+    }
+  }
+}
+
+function reset(shapeName){
+  jellies = [];
+  drag.active = false; drag.jelly = null;
+  createJelly(shapeName || shape, WORLD_W / 2, 190, 82);
+}
+function addJelly(){
+  if (jellies.length >= MAX_JELLIES) return null;
+  var x = 130 + Math.random() * (WORLD_W - 260);
+  return createJelly(shape, x, 130, 62 + Math.random() * 26);
+}
+function shake(){
+  jellies.forEach(function(j){
+    var vx = (Math.random() - 0.5) * 900, vy = -420 - Math.random() * 380;
+    j.particles.forEach(function(p){ p.vx += vx; p.vy += vy; });
+  });
+}
+
+/* ---------- Rendering: smooth blob outline (midpoint quadratics) ---------- */
+var canvas = document.getElementById("view");
+var ctx = null;
+try { ctx = canvas && canvas.getContext ? canvas.getContext("2d") : null; } catch (e) { ctx = null; }
+
+function blobPath(j){
+  var ps = j.particles;
+  var mid = function(a, b){ return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  var m0 = mid(ps[RING - 1], ps[0]);
+  ctx.beginPath();
+  ctx.moveTo(m0.x, m0.y);
+  for (var i = 0; i < RING; i++){
+    var p = ps[i], q = ps[(i + 1) % RING], m = mid(p, q);
+    ctx.quadraticCurveTo(p.x, p.y, m.x, m.y);
+  }
+  ctx.closePath();
+}
+function render(){
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  /* floor line */
+  ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, WORLD_H - 6); ctx.lineTo(WORLD_W, WORLD_H - 6); ctx.stroke();
+  jellies.forEach(function(j){
+    var c = centroid(j);
+    var grad = ctx.createRadialGradient(c.x - 26, c.y - 30, 12, c.x, c.y, j.radius * 1.45);
+    grad.addColorStop(0, "hsla(" + j.hue + ",85%,72%,0.95)");
+    grad.addColorStop(0.6, "hsla(" + j.hue + ",80%,52%,0.88)");
+    grad.addColorStop(1, "hsla(" + j.hue + ",85%,38%,0.92)");
+    blobPath(j);
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.strokeStyle = "hsla(" + j.hue + ",90%,80%,0.9)"; ctx.lineWidth = 2.5; ctx.stroke();
+    /* glossy highlight */
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(c.x - j.radius * 0.34, c.y - j.radius * 0.42,
+                j.radius * 0.26, j.radius * 0.14, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+    /* eyes follow velocity for squash-and-stretch charm */
+    var cvx = j.particles[j.center].vx, cvy = j.particles[j.center].vy;
+    var look = Math.max(-6, Math.min(6, cvx * 0.012));
+    var lookY = Math.max(-5, Math.min(5, cvy * 0.01));
+    [-0.3, 0.3].forEach(function(off){
+      var ex = c.x + off * j.radius, ey = c.y - j.radius * 0.08;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(ex, ey, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#14202e";
+      ctx.beginPath(); ctx.arc(ex + look, ey + lookY, 4.6, 0, Math.PI * 2); ctx.fill();
+    });
+    /* mouth */
+    ctx.strokeStyle = "rgba(10,30,40,0.75)"; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y + j.radius * 0.16, j.radius * 0.18, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  });
+  if (drag.active){
+    ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5;
+    var p = drag.jelly.particles[drag.particle];
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(drag.x, drag.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+/* ---------- Pointer interaction ---------- */
+function toWorld(e){
+  var r = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / Math.max(1, r.width) * WORLD_W,
+    y: (e.clientY - r.top) / Math.max(1, r.height) * WORLD_H
+  };
+}
+if (canvas && canvas.addEventListener){
+  canvas.addEventListener("pointerdown", function(e){
+    var p = toWorld(e);
+    grabAt(p.x, p.y);
+    if (canvas.setPointerCapture) try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", function(e){
+    if (!drag.active) return;
+    var p = toWorld(e);
+    dragTo(p.x, p.y, (typeof performance !== "undefined" ? performance.now() : Date.now()));
+    e.preventDefault();
+  });
+  ["pointerup", "pointercancel"].forEach(function(t){
+    canvas.addEventListener(t, function(){ releaseDrag(); });
+  });
+}
+
+/* ---------- UI wiring ---------- */
+function $(id){ return document.getElementById(id); }
+function syncLabels(){
+  $("v-grav").textContent = Math.round(params.gravity);
+  $("v-stiff").textContent = Math.round(params.stiffness);
+  $("v-damp").textContent = params.damping.toFixed(1);
+  $("v-press").textContent = Math.round(params.pressure);
+  $("st-j").textContent = jellies.length;
+  $("st-p").textContent = jellies.reduce(function(s, j){ return s + j.particles.length; }, 0);
+}
+function bindSlider(id, fn){
+  var el = $(id);
+  if (el) el.addEventListener("input", function(){ fn(parseFloat(el.value)); syncLabels(); });
+}
+bindSlider("s-grav", function(val){ params.gravity = val * 9; });
+bindSlider("s-stiff", function(val){ params.stiffness = val * 2; });
+bindSlider("s-damp", function(val){ params.damping = val * 0.063; });
+bindSlider("s-press", function(val){ params.pressure = val * 32.5; });
+
+function setShape(s){
+  shape = s;
+  ["circle", "box", "star"].forEach(function(k){
+    var b = $("sh-" + k);
+    if (b) b.setAttribute("aria-pressed", String(k === s));
+  });
+  reset(s);
+  syncLabels();
+}
+["circle", "box", "star"].forEach(function(k){
+  var b = $("sh-" + k);
+  if (b) b.addEventListener("click", function(){ setShape(k); });
+});
+var bAdd = $("b-add");
+if (bAdd) bAdd.addEventListener("click", function(){ addJelly(); syncLabels(); });
+var bShake = $("b-shake");
+if (bShake) bShake.addEventListener("click", shake);
+var bReset = $("b-reset");
+if (bReset) bReset.addEventListener("click", function(){ reset(shape); syncLabels(); });
+
+params.gravity = 90 * 9;
+params.stiffness = 70 * 2;
+params.damping = 35 * 0.063;
+params.pressure = 80 * 32.5;
+reset("circle");
+syncLabels();
+
+/* ---------- Main loop (pauses when tab hidden) ---------- */
+var last = 0, frame = 0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  if (document.hidden){ last = ts; return; }
+  var dt = last ? Math.min((ts - last) / 1000, 1 / 30) : 1 / 60;
+  last = ts;
+  step(dt);
+  render();
+  if (++frame % 12 === 0 && jellies.length){
+    $("st-area").textContent = (jellyArea(jellies[0]) / jellies[0].restArea).toFixed(2);
+    $("st-ke").textContent = Math.round(kineticEnergy() / 1000) + "k";
+  }
+}
+if (typeof requestAnimationFrame === "function" && ctx){
+  requestAnimationFrame(loop);
+} else {
+  render();
+}
+
+/* ---------- Test hook ---------- */
+window.__app = {
+  WORLD_W: WORLD_W, WORLD_H: WORLD_H, RING: RING, MAX_JELLIES: MAX_JELLIES,
+  params: params,
+  get jellies(){ return jellies; },
+  get shape(){ return shape; },
+  step: step, reset: reset, setShape: setShape,
+  createJelly: createJelly, addJelly: addJelly, shake: shake,
+  springForce: springForce, polygonArea: polygonArea, ringPositions: ringPositions,
+  centroid: centroid, jellyArea: jellyArea,
+  jellyWidth: jellyWidth, jellyHeight: jellyHeight,
+  kineticEnergy: kineticEnergy,
+  grabAt: grabAt, dragTo: dragTo, releaseDrag: releaseDrag,
+  get drag(){ return drag; },
+  setParams: function(o){ for (var k in o) params[k] = o[k]; syncLabels(); }
+};
+})();
+</script>
+</body>
+</html>
